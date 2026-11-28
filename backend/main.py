@@ -1,0 +1,315 @@
+# main.py
+import os
+import re
+from pathlib import Path
+
+from dotenv import load_dotenv
+from fastapi import FastAPI, HTTPException
+from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import FileResponse
+from pydantic import BaseModel, Field
+
+from cooking import (
+    KCAL_PER_G_FAT,
+    METHODS,
+    Nutrients,
+    adjust,
+    calories_with_delta,
+    is_known_method,
+)
+from food_db import FOOD_DB, UNIT_GRAMS
+from llm_parser import parse_with_llm
+
+WEB_ROOT = Path(__file__).resolve().parent.parent
+FRONTEND_ASSETS = {"index.html", "style.css", "app.js", "manifest.json", "sw.js"}
+
+app = FastAPI(title="КБЖУ Агент API")
+
+# Читаем .env до разбора переменных окружения: llm_parser делает то же самое,
+# но импортируется ниже, а ALLOWED_ORIGINS нужен уже здесь.
+load_dotenv()
+
+# Дополнительные origin'ы на случай, если фронтенд вынесен на отдельный домен.
+# Задаются через запятую, например:
+# ALLOWED_ORIGINS=https://my-frontend.netlify.app
+EXTRA_ORIGINS = [
+    origin.strip()
+    for origin in os.getenv("ALLOWED_ORIGINS", "").split(",")
+    if origin.strip()
+]
+
+app.add_middleware(
+    CORSMiddleware,
+    # Любой локальный порт: 8000, 5500 (Live Server), 3000 и т.д.
+    allow_origins=EXTRA_ORIGINS,
+    allow_origin_regex=r"^https?://(localhost|127\.0\.0\.1)(:\d+)?$",
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
+
+
+class MealRequest(BaseModel):
+    ingredients: str
+    cooking_method: str = "raw"
+    drained: bool = False  # сливается ли отвар после варки
+    oil_grams: float = Field(default=0.0, ge=0, le=1000)  # масло для готовки
+
+
+def parse_ingredients_regex(text: str) -> list[tuple[str, float]]:
+    """
+    Старый regex-парсер. Оставлен как fallback на случай, если LLM недоступна.
+    """
+    items = []
+    for chunk in re.split(r"[,;\n]", text):
+        chunk = chunk.strip().lower()
+        if not chunk:
+            continue
+
+        unit_pattern = "|".join(re.escape(u) for u in sorted(UNIT_GRAMS, key=len, reverse=True))
+        pattern = rf"(\d+(?:[.,]\d+)?)\s*({unit_pattern}|г|гр|g|мл)?"
+        match = re.search(pattern, chunk)
+        if not match:
+            continue
+
+        amount = float(match.group(1).replace(",", "."))
+        unit = (match.group(2) or "г").strip()
+
+        if unit in UNIT_GRAMS:
+            grams = amount * UNIT_GRAMS[unit]
+        elif unit in ("мл",):
+            grams = amount
+        else:
+            grams = amount
+
+        name = chunk[:match.start()].strip()
+        name = re.sub(r"\s+", " ", name)
+        if name and grams > 0:
+            items.append((name, grams))
+
+    return items
+
+
+def lookup_food(name: str) -> tuple[str, dict] | None:
+    name = name.strip().lower()
+    if name in FOOD_DB:
+        return name, FOOD_DB[name]
+    for key, value in FOOD_DB.items():
+        if key in name or name in key:
+            return key, value
+    return None
+
+
+def build_cooking_notes(
+    method: str,
+    requested_method: str,
+    drained: bool,
+    oil_grams: float,
+    effects: dict[str, int],
+    fat_dripped_g: float,
+    protein_leached_g: float,
+    carb_leached_g: float,
+) -> list[str]:
+    """Короткие пояснения к тому, что именно было учтено."""
+    notes: list[str] = []
+
+    if method != requested_method:
+        notes.append(
+            f"Неизвестный способ приготовления «{requested_method}» — "
+            "расчёт выполнен без обработки."
+        )
+
+    if method == "boiled":
+        if drained and effects["boil_leaching"]:
+            lost = []
+            if carb_leached_g > 0.05:
+                lost.append(f"углеводов {carb_leached_g:.1f} г")
+            if protein_leached_g > 0.05:
+                lost.append(f"белка {protein_leached_g:.1f} г")
+            if lost:
+                notes.append("Варка со сливом отвара: вымылось " + " и ".join(lost) + ".")
+        elif drained:
+            notes.append(
+                "Варка со сливом отвара: для этих продуктов заметных потерь БЖУ нет."
+            )
+        else:
+            notes.append("Варка без слива отвара: макронутриенты остаются в блюде.")
+
+    elif method == "baked":
+        if effects["bake_drip"]:
+            notes.append(
+                f"Запекание: стекло {fat_dripped_g:.1f} г жира "
+                f"(≈{fat_dripped_g * KCAL_PER_G_FAT:.0f} ккал)."
+            )
+        else:
+            notes.append("Запекание: испаряется только вода, БЖУ не меняется.")
+
+    elif method == "fried":
+        notes.append(
+            "Жарка не уменьшает БЖУ: при использовании масла укажите его "
+            "в поле «Масло для готовки» — оно добавится отдельной позицией."
+        )
+
+    elif method == "stewed":
+        notes.append("Тушение: всё остаётся в посуде, потерь макронутриентов нет.")
+
+    if effects["already_cooked"]:
+        notes.append(
+            f"Продукты, уже прошедшие готовку, повторно не пересчитывались: "
+            f"{effects['already_cooked']} шт."
+        )
+
+    if oil_grams > 0:
+        notes.append(
+            f"Добавлено масла: {oil_grams:g} г "
+            f"(+{oil_grams * KCAL_PER_G_FAT:.0f} ккал)."
+        )
+
+    return notes
+
+
+@app.post("/api/calculate")
+def calculate(request: MealRequest):
+    # 1. Пытаемся распарсить через LLM
+    parsed = parse_with_llm(request.ingredients)
+
+    # 2. Если LLM не справилась — используем старый regex-парсер
+    if not parsed:
+        parsed = parse_ingredients_regex(request.ingredients)
+
+    requested_method = request.cooking_method.strip().lower()
+    method = requested_method if is_known_method(requested_method) else "raw"
+
+    if not parsed:
+        return {
+            "error": "Не удалось распознать ингредиенты. Попробуйте переформулировать запрос.",
+            "calories": 0, "protein": 0, "fat": 0, "carbs": 0,
+            "details": [],
+            "cooking": {
+                "method": method,
+                "label": METHODS[method],
+                "drained": bool(request.drained),
+                "oil_grams": round(request.oil_grams, 1),
+                "notes": [],
+            },
+        }
+
+    totals = {"calories": 0.0, "protein": 0.0, "fat": 0.0, "carbs": 0.0}
+    details = []
+    effects = {"boil_leaching": 0, "bake_drip": 0, "already_cooked": 0}
+    fat_dripped_g = 0.0
+    protein_leached_g = 0.0
+    carb_leached_g = 0.0
+
+    for name, grams in parsed:
+        found = lookup_food(name)
+        if found is None:
+            details.append({
+                "name": name,
+                "grams": grams,
+                "found": False,
+            })
+            continue
+
+        canonical_name, kbju = found
+        before = Nutrients(
+            float(kbju["protein"]),
+            float(kbju["fat"]),
+            float(kbju["carbs"]),
+        )
+        adjustment = adjust(kbju, method, request.drained)
+        after = adjustment.nutrients
+
+        # Калорийность не умножаем на коэффициент: меняем только вклад
+        # тех нутриентов, которые реально изменились.
+        per_100_calories = calories_with_delta(
+            float(kbju["calories"]), before, after
+        )
+
+        k = grams / 100.0
+        item = {
+            "name": canonical_name,
+            "grams": grams,
+            "calories": round(per_100_calories * k, 1),
+            "protein": round(after.protein * k, 1),
+            "fat": round(after.fat * k, 1),
+            "carbs": round(after.carbs * k, 1),
+            "found": True,
+        }
+        details.append(item)
+
+        for effect in adjustment.effects:
+            effects[effect] = effects.get(effect, 0) + 1
+
+        fat_dripped_g += max(0.0, before.fat - after.fat) * k
+        protein_leached_g += max(0.0, before.protein - after.protein) * k
+        carb_leached_g += max(0.0, before.carbs - after.carbs) * k
+
+        for key in totals:
+            totals[key] += item[key]
+
+    # Масло для готовки — отдельная позиция, а не «потеря» продукта.
+    oil_grams = round(float(request.oil_grams), 1)
+    if oil_grams > 0:
+        oil_item = {
+            "name": "масло добавленное",
+            "grams": oil_grams,
+            "calories": round(oil_grams * KCAL_PER_G_FAT, 1),
+            "protein": 0.0,
+            "fat": oil_grams,
+            "carbs": 0.0,
+            "found": True,
+        }
+        details.append(oil_item)
+        for key in totals:
+            totals[key] += oil_item[key]
+
+    # Итог = сумма уже округлённых строк разбивки, поэтому цифры всегда сходятся.
+    for key in totals:
+        totals[key] = round(totals[key], 1)
+
+    notes = build_cooking_notes(
+        method=method,
+        requested_method=requested_method,
+        drained=request.drained,
+        oil_grams=oil_grams,
+        effects=effects,
+        fat_dripped_g=fat_dripped_g,
+        protein_leached_g=protein_leached_g,
+        carb_leached_g=carb_leached_g,
+    )
+
+    return {
+        "calories": totals["calories"],
+        "protein": totals["protein"],
+        "fat": totals["fat"],
+        "carbs": totals["carbs"],
+        "cooking_method": method,
+        "cooking": {
+            "method": method,
+            "label": METHODS[method],
+            "drained": bool(request.drained),
+            "oil_grams": oil_grams,
+            "notes": notes,
+        },
+        "parsed_ingredients": [{"name": n, "grams": g} for n, g in parsed],
+        "details": details,
+    }
+
+
+@app.get("/api/status")
+def status():
+    return {"status": "ok", "message": "КБЖУ Агент API работает. См. /docs"}
+
+
+# Бэкенд отдаёт и сам интерфейс, чтобы не нужно было поднимать второй сервер.
+# Отдаём только известные файлы — backend/, .env и остальное недоступны.
+@app.get("/", include_in_schema=False)
+def frontend_index():
+    return FileResponse(WEB_ROOT / "index.html", headers={"Cache-Control": "no-cache"})
+
+
+@app.get("/{filename}", include_in_schema=False)
+def frontend_asset(filename: str):
+    if filename not in FRONTEND_ASSETS:
+        raise HTTPException(status_code=404, detail="Not found")
+    return FileResponse(WEB_ROOT / filename)

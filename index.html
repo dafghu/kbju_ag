@@ -1,0 +1,98 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="description" content="Калькулятор КБЖУ по ингредиентам с учётом способа приготовления.">
+    <title>КБЖУ Агент</title>
+    <meta name="theme-color" content="#f2f6f3" media="(prefers-color-scheme: light)">
+    <meta name="theme-color" content="#0c1210" media="(prefers-color-scheme: dark)">
+    <link rel="stylesheet" href="style.css">
+    <link rel="manifest" href="manifest.json">
+</head>
+<body>
+    <div class="page">
+        <header class="hero">
+            <div class="logo" aria-hidden="true">
+                <svg viewBox="0 0 24 24" width="30" height="30" fill="none"
+                     stroke="currentColor" stroke-width="1.8"
+                     stroke-linecap="round" stroke-linejoin="round">
+                    <path d="M11 20A7 7 0 0 1 9.8 6.1C15.5 5 17 4.48 19 2c1 2 2 4.18 2 8 0 5.5-4.78 10-10 10Z"/>
+                    <path d="M2 21c0-3 1.85-5.36 5.08-6C9.5 14.52 12 13 13 12"/>
+                </svg>
+            </div>
+            <div class="hero-text">
+                <h1>КБЖУ Агент</h1>
+                <p class="subtitle">
+                    Опишите блюдо — посчитаем калории, белки, жиры и углеводы
+                    с учётом способа приготовления.
+                </p>
+            </div>
+        </header>
+
+        <main class="card">
+            <form id="meal-form" class="form">
+                <div class="field">
+                    <label for="ingredients">Ингредиенты и граммовки</label>
+                    <textarea
+                        id="ingredients"
+                        name="ingredients"
+                        rows="4"
+                        placeholder="Например: куриная грудка 200 г, рис 100 г, оливковое масло 1 ст.л."
+                        required
+                    ></textarea>
+                    <p class="hint">Перечисляйте через запятую или с новой строки.</p>
+                </div>
+
+                <div class="grid-2">
+                    <div class="field">
+                        <label for="cooking-method">Способ приготовления</label>
+                        <select id="cooking-method" name="cookingMethod">
+                            <option value="raw">Без приготовления (сырое)</option>
+                            <option value="boiled">Варка</option>
+                            <option value="fried">Жарка</option>
+                            <option value="baked">Запекание</option>
+                            <option value="stewed">Тушение</option>
+                        </select>
+                    </div>
+
+                    <div class="field">
+                        <label for="oil-grams">Масло для готовки, г</label>
+                        <input type="number" id="oil-grams" name="oilGrams"
+                               min="0" max="1000" step="1" value="0"
+                               inputmode="numeric" placeholder="0">
+                    </div>
+                </div>
+
+                <label class="switch" for="drained">
+                    <input type="checkbox" id="drained" name="drained">
+                    <span class="switch-track" aria-hidden="true">
+                        <span class="switch-thumb"></span>
+                    </span>
+                    <span class="switch-text">
+                        <span class="switch-title">Сливаю отвар после варки</span>
+                        <span class="switch-hint">
+                            Влияет на потери при варке круп, макарон, бобовых,
+                            картофеля, мяса и рыбы.
+                        </span>
+                    </span>
+                </label>
+
+                <button type="submit" id="calculate-btn">Рассчитать КБЖУ</button>
+            </form>
+        </main>
+
+        <section id="result" class="result hidden" aria-live="polite">
+            <h2 class="result-title">Результат</h2>
+            <div id="result-content"></div>
+        </section>
+
+        <footer class="footer">
+            Расчёт носит справочный характер: значения зависят от продукта,
+            рецепта и способа приготовления.
+        </footer>
+    </div>
+
+    <script src="app.js" defer></script>
+</body>
+</html>

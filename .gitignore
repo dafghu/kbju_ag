@@ -1,0 +1,14 @@
+# Секреты: ключи LLM не должны попадать в репозиторий
+backend/.env
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+
+# Редакторы
+.vscode/
+
+# Render
+.render/
