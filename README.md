@@ -54,19 +54,22 @@
 
 ```
 .
-├── index.html          # разметка приложения
-├── app.js              # отправка запроса и вывод результата
-├── style.css           # светлая/тёмная тема, адаптивная вёрстка
-├── manifest.json       # PWA-манифест
-├── sw.js               # service worker (кэширование статики)
-└── backend/
-    ├── main.py         # FastAPI: эндпоинты, сборка ответа
-    ├── cooking.py      # модель потерь при кулинарной обработке
-    ├── food_db.py      # FOOD_DB (491 продукт), UNIT_GRAMS
-    ├── llm_parser.py   # парсинг ингредиентов через LLM
-    ├── schemas.py      # pydantic-схемы для structured output
-    ├── require.txt     # зависимости
-    └── .env            # ключи LLM (не коммитить)
+├── static/             # фронтенд, который раздаёт бэкенд
+│   ├── index.html      # разметка приложения
+│   ├── app.js          # отправка запроса и вывод результата
+│   ├── style.css       # светлая/тёмная тема, адаптивная вёрстка
+│   ├── manifest.json   # PWA-манифест
+│   └── sw.js           # service worker (кэширование статики)
+├── backend/
+│   ├── main.py         # FastAPI: эндпоинты, сборка ответа
+│   ├── cooking.py      # модель потерь при кулинарной обработке
+│   ├── food_db.py      # FOOD_DB (491 продукт), UNIT_GRAMS
+│   ├── llm_parser.py   # парсинг ингредиентов через LLM
+│   ├── schemas.py      # pydantic-схемы для structured output
+│   ├── require.txt     # зависимости
+│   └── .env            # ключи LLM (не коммитить)
+├── requirements.txt    # для хостингов, которые ищут файл в корне
+└── Dockerfile          # запуск через Docker (Netrun)
 ```
 
 ---

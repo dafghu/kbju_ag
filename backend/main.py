@@ -20,7 +20,7 @@ from cooking import (
 from food_db import FOOD_DB, UNIT_GRAMS
 from llm_parser import parse_with_llm
 
-WEB_ROOT = Path(__file__).resolve().parent.parent
+WEB_ROOT = Path(__file__).resolve().parent.parent / "static"
 FRONTEND_ASSETS = {"index.html", "style.css", "app.js", "manifest.json", "sw.js"}
 
 app = FastAPI(title="КБЖУ Агент API")
