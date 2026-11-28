@@ -1,0 +1,3 @@
+# Netrun ищет requirements.txt в корне проекта.
+# Зависимости лежат в backend/require.txt, чтобы не дублировать их.
+-r backend/require.txt
