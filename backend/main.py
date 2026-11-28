@@ -1,7 +1,14 @@
 # main.py
 import os
 import re
+import sys
 from pathlib import Path
+
+# Приложение могут запускать по-разному:
+#   uvicorn main:app --app-dir backend   (main уже в sys.path)
+#   uvicorn backend.main:app             (backend в sys.path, но не его содержимое)
+# Поэтому папку с модулями добавляем явно — до локальных импортов ниже.
+sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 from dotenv import load_dotenv
 from fastapi import FastAPI, HTTPException
@@ -27,7 +34,7 @@ app = FastAPI(title="КБЖУ Агент API")
 
 # Читаем .env до разбора переменных окружения: llm_parser делает то же самое,
 # но импортируется ниже, а ALLOWED_ORIGINS нужен уже здесь.
-load_dotenv()
+load_dotenv(Path(__file__).resolve().parent / ".env")
 
 # Дополнительные origin'ы на случай, если фронтенд вынесен на отдельный домен.
 # Задаются через запятую, например:

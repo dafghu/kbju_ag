@@ -1,11 +1,14 @@
 # llm_parser.py
 import os
 import json
+from pathlib import Path
 from openai import BadRequestError, OpenAI
 from dotenv import load_dotenv
 from schemas import ParsedIngredients
 
-load_dotenv()
+# Путь явный: приложение запускают и из корня проекта, и из backend/.
+# На хостинге переменные окружения уже заданы, и load_dotenv их не перезапишет.
+load_dotenv(Path(__file__).resolve().parent / ".env")
 
 # Клиент ZvenoAI. API полностью совместим с OpenAI SDK,
 # нужно поменять только base_url и api_key.
