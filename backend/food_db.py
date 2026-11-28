@@ -220,6 +220,7 @@ FOOD_DB = {
     "картофель отварной": {"calories": 82, "protein": 2.0, "fat": 0.1, "carbs": 17.0, "group": "potato", "cooked": True},
     "картофель молодой": {"calories": 61, "protein": 2.4, "fat": 0.1, "carbs": 12.4, "group": "potato"},
     "картофель": {"calories": 77, "protein": 2.0, "fat": 0.1, "carbs": 17.0, "group": "potato"},
+    "картошка": {"calories": 77, "protein": 2.0, "fat": 0.1, "carbs": 17.0, "group": "potato"},
     "батат": {"calories": 86, "protein": 1.6, "fat": 0.1, "carbs": 20.1, "group": "potato"},
     "морковь отварная": {"calories": 35, "protein": 0.8, "fat": 0.3, "carbs": 7.0, "group": "veg", "cooked": True},
     "морковь": {"calories": 33, "protein": 1.3, "fat": 0.1, "carbs": 7.0, "group": "veg"},
