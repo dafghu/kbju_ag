@@ -254,7 +254,9 @@ FOOD_DB = {
     "брокколи": {"calories": 34, "protein": 2.8, "fat": 0.4, "carbs": 6.6, "group": "veg"},
     # --- прочие овощи ---
     "кабачки": {"calories": 24, "protein": 1.2, "fat": 0.3, "carbs": 4.6, "group": "veg"},
+    "кабачок": {"calories": 24, "protein": 1.2, "fat": 0.3, "carbs": 4.6, "group": "veg"},
     "баклажаны": {"calories": 25, "protein": 1.0, "fat": 0.2, "carbs": 5.9, "group": "veg"},
+    "баклажан": {"calories": 25, "protein": 1.0, "fat": 0.2, "carbs": 5.9, "group": "veg"},
     "перец болгарский": {"calories": 31, "protein": 1.0, "fat": 0.3, "carbs": 6.0, "group": "veg"},
     "перец чили": {"calories": 40, "protein": 1.9, "fat": 0.4, "carbs": 8.8, "group": "veg"},
     "тыква": {"calories": 26, "protein": 1.0, "fat": 0.1, "carbs": 6.5, "group": "veg"},
@@ -457,6 +459,21 @@ FOOD_DB = {
     "конфеты шоколадные": {"calories": 500, "protein": 4.5, "fat": 25.0, "carbs": 63.0},
     "батончик шоколадный": {"calories": 480, "protein": 6.0, "fat": 22.0, "carbs": 64.0},
     "протеиновый батончик": {"calories": 350, "protein": 30.0, "fat": 10.0, "carbs": 35.0},
+    # --- сахарозаменители ---
+    # Столовые заменители (стевия, сукралоза) не дают калорий, поэтому 0 на 100 г.
+    "сахарозаменитель": {"calories": 0, "protein": 0.0, "fat": 0.0, "carbs": 0.0},
+    "заменитель сахара": {"calories": 0, "protein": 0.0, "fat": 0.0, "carbs": 0.0},
+    "стевия": {"calories": 0, "protein": 0.0, "fat": 0.0, "carbs": 0.0},
+    "сукралоза": {"calories": 0, "protein": 0.0, "fat": 0.0, "carbs": 0.0},
+    "сахарин": {"calories": 0, "protein": 0.0, "fat": 0.0, "carbs": 0.0},
+    # Полиолы усваиваются частично (2–2.6 ккал/г), поэтому калорийность
+    # сознательно не равна 4×углеводы — как и у клетчатки.
+    "эритрит": {"calories": 20, "protein": 0.0, "fat": 0.0, "carbs": 99.0},
+    "эритритол": {"calories": 20, "protein": 0.0, "fat": 0.0, "carbs": 99.0},
+    "ксилит": {"calories": 240, "protein": 0.0, "fat": 0.0, "carbs": 99.0},
+    "сорбит": {"calories": 260, "protein": 0.0, "fat": 0.0, "carbs": 99.0},
+    "мальтит": {"calories": 210, "protein": 0.0, "fat": 0.0, "carbs": 99.0},
+    "изомальт": {"calories": 200, "protein": 0.0, "fat": 0.0, "carbs": 99.0},
 
     # ==========================================
     # 🥜 Орехи, семечки и пасты

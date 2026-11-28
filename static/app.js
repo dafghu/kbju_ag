@@ -110,6 +110,103 @@ function revealResult() {
     });
 }
 
+// Пересчёт итогов на другую массу: порцию или 100 г готового блюда.
+const scaleNutrients = (data, factor) => ({
+    calories: Number(data.calories) * factor,
+    protein: Number(data.protein) * factor,
+    fat: Number(data.fat) * factor,
+    carbs: Number(data.carbs) * factor,
+});
+
+function per100Html(data, factor) {
+    const values = scaleNutrients(data, factor);
+    return `
+        <span class="per100-label">На 100 г</span>
+        <span class="per100-kcal">${formatNumber(values.calories)} ккал</span>
+        ${macroChip('protein', 'Б', values.protein)}
+        ${macroChip('fat', 'Ж', values.fat)}
+        ${macroChip('carbs', 'У', values.carbs)}
+    `;
+}
+
+function portionCardHtml(data, dish, portion) {
+    const values = scaleNutrients(data, portion / dish);
+    const share = Math.round((portion / dish) * 100);
+
+    return `
+        <div class="portion-card">
+            <span class="portion-kcal">
+                ${formatNumber(values.calories)} <span>ккал</span>
+            </span>
+            <span class="macros">
+                ${macroChip('protein', 'Б', values.protein)}
+                ${macroChip('fat', 'Ж', values.fat)}
+                ${macroChip('carbs', 'У', values.carbs)}
+            </span>
+            <p class="portion-share">
+                Порция ${formatNumber(portion)} г — это ${share} % готового блюда.
+            </p>
+        </div>
+    `;
+}
+
+function portionBlockHtml(dishWeight) {
+    return `
+        <div class="portion">
+            <p class="portion-title">КБЖУ на порцию</p>
+            <p class="hint">
+                Вес блюда подставлен из суммы граммовок. Если при готовке вода
+                выкипела или добавилась, поправьте его — пересчёт мгновенный.
+            </p>
+            <div class="portion-fields">
+                <div class="field">
+                    <label for="dish-weight">Вес готового блюда, г</label>
+                    <input type="number" id="dish-weight" min="1" step="1"
+                           inputmode="numeric" value="${Number(dishWeight) || ''}">
+                </div>
+                <div class="field">
+                    <label for="portion-weight">Вес одной порции, г</label>
+                    <input type="number" id="portion-weight" min="1" step="1"
+                           inputmode="numeric" placeholder="например 250">
+                </div>
+            </div>
+            <div id="portion-result" class="portion-result" aria-live="polite"></div>
+        </div>
+    `;
+}
+
+function attachPortionHandlers(data) {
+    const dishInput = document.getElementById('dish-weight');
+    const portionInput = document.getElementById('portion-weight');
+    const out = document.getElementById('portion-result');
+    const per100 = document.getElementById('per100');
+    if (!dishInput || !portionInput || !out) return;
+
+    const update = () => {
+        const dish = parseFloat(dishInput.value);
+        const portion = parseFloat(portionInput.value);
+
+        if (per100 && dish > 0) {
+            per100.innerHTML = per100Html(data, 100 / dish);
+        }
+
+        if (!(dish > 0)) {
+            out.innerHTML = '<p class="hint">Укажите вес готового блюда — без него порцию не посчитать.</p>';
+            return;
+        }
+        if (!(portion > 0)) {
+            out.innerHTML = '<p class="hint">Впишите вес порции — покажем её КБЖУ.</p>';
+            return;
+        }
+
+        out.innerHTML = portionCardHtml(data, dish, portion);
+    };
+
+    dishInput.addEventListener('input', update);
+    portionInput.addEventListener('input', update);
+    update();
+}
+
 function showResult(data) {
     if (data.error) {
         resultContent.innerHTML = `<div class="alert">${escapeHtml(data.error)}</div>`;
@@ -161,6 +258,17 @@ function showResult(data) {
         </div>
     `;
 
+    // Вес блюда: из ответа API, а если его нет — сумма граммовок в разбивке.
+    const dishWeight = Number(data.dish_weight_g)
+        || (data.details || []).reduce(
+            (sum, item) => sum + (Number(item.grams) || 0),
+            0,
+        );
+
+    if (dishWeight > 0) {
+        html += `<div class="per100" id="per100">${per100Html(data, 100 / dishWeight)}</div>`;
+    }
+
     html += '<ul class="ingredients">';
 
     for (const item of data.details || []) {
@@ -209,6 +317,11 @@ function showResult(data) {
         `;
     }
 
+    if (dishWeight > 0) {
+        html += portionBlockHtml(dishWeight);
+    }
+
     resultContent.innerHTML = html;
+    attachPortionHandlers(data);
     revealResult();
 }

@@ -61,6 +61,10 @@ class MealRequest(BaseModel):
     cooking_method: str = "raw"
     drained: bool = False  # сливается ли отвар после варки
     oil_grams: float = Field(default=0.0, ge=0, le=1000)  # масло для готовки
+    # Необязательные веса: без них блюдо считается равным сумме граммовок,
+    # а порция не рассчитывается (её можно указать после расчёта в интерфейсе).
+    total_weight_g: float | None = Field(default=None, ge=0, le=100000)
+    portion_weight_g: float | None = Field(default=None, ge=0, le=100000)
 
 
 def parse_ingredients_regex(text: str) -> list[tuple[str, float]]:
@@ -101,9 +105,21 @@ def lookup_food(name: str) -> tuple[str, dict] | None:
     name = name.strip().lower()
     if name in FOOD_DB:
         return name, FOOD_DB[name]
-    for key, value in FOOD_DB.items():
-        if key in name or name in key:
-            return key, value
+
+    # Вхождений может быть несколько. Из названий, целиком входящих в запрос,
+    # берём самое длинное («сахарозаменитель» — это не «сахар», «оливковое
+    # масло» — не просто «масло»). Если же запрос короче названия, берём
+    # самое короткое: «курица» ближе к «курица», чем к «куриная грудка».
+    contained = [key for key in FOOD_DB if key in name]
+    if contained:
+        key = max(contained, key=len)
+        return key, FOOD_DB[key]
+
+    containing = [key for key in FOOD_DB if name in key]
+    if containing:
+        key = min(containing, key=len)
+        return key, FOOD_DB[key]
+
     return None
 
 
@@ -175,6 +191,11 @@ def build_cooking_notes(
     return notes
 
 
+def scale_nutrients(values: dict[str, float], factor: float) -> dict[str, float]:
+    """Пересчитывает КБЖУ на другую массу — порцию или 100 г блюда."""
+    return {key: round(value * factor, 1) for key, value in values.items()}
+
+
 @app.post("/api/calculate")
 def calculate(request: MealRequest):
     # 1. Пытаемся распарсить через LLM
@@ -191,6 +212,9 @@ def calculate(request: MealRequest):
         return {
             "error": "Не удалось распознать ингредиенты. Попробуйте переформулировать запрос.",
             "calories": 0, "protein": 0, "fat": 0, "carbs": 0,
+            "dish_weight_g": 0,
+            "per_100g": None,
+            "per_portion": None,
             "details": [],
             "cooking": {
                 "method": method,
@@ -286,11 +310,35 @@ def calculate(request: MealRequest):
         carb_leached_g=carb_leached_g,
     )
 
+    # Вес готового блюда. По умолчанию — сумма граммовок и масла: вода при
+    # варке/запекании не моделируется, поэтому фактический вес можно передать
+    # явно (его же можно поправить в интерфейсе уже после расчёта).
+    ingredients_weight = sum(grams for _, grams in parsed) + oil_grams
+    dish_weight = round(
+        float(request.total_weight_g)
+        if request.total_weight_g is not None
+        else ingredients_weight,
+        1,
+    )
+
+    per_100g = (
+        scale_nutrients(totals, 100.0 / dish_weight) if dish_weight > 0 else None
+    )
+
+    portion = request.portion_weight_g
+    per_portion = None
+    if portion is not None and portion > 0 and dish_weight > 0:
+        per_portion = {"weight_g": round(float(portion), 1)}
+        per_portion.update(scale_nutrients(totals, float(portion) / dish_weight))
+
     return {
         "calories": totals["calories"],
         "protein": totals["protein"],
         "fat": totals["fat"],
         "carbs": totals["carbs"],
+        "dish_weight_g": dish_weight,
+        "per_100g": per_100g,
+        "per_portion": per_portion,
         "cooking_method": method,
         "cooking": {
             "method": method,

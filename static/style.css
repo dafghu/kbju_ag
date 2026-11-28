@@ -498,8 +498,32 @@ select:focus {
     color: var(--c-fg);
 }
 
-/* Разбивка по ингредиентам */
+/* Пересчёт на 100 г */
 
+.per100 {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px 9px;
+    margin: -6px 0 18px;
+    font-size: 0.8rem;
+    color: var(--muted);
+}
+
+.per100-label {
+    font-size: 0.7rem;
+    font-weight: 700;
+    letter-spacing: 0.07em;
+    text-transform: uppercase;
+}
+
+.per100-kcal {
+    font-weight: 700;
+    color: var(--text);
+    font-variant-numeric: tabular-nums;
+}
+
+/* Разбивка по ингредиентам */
 .ingredients {
     display: grid;
     gap: 8px;
@@ -637,6 +661,77 @@ select:focus {
     margin: 0;
     padding-left: 18px;
     font-size: 0.865rem;
+}
+
+/* ---------- Порция ---------- */
+
+.portion {
+    margin-top: 18px;
+    padding: 14px 16px;
+    background: var(--surface-2);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-md);
+}
+
+.portion-title {
+    margin: 0 0 4px;
+    font-size: 0.88rem;
+    font-weight: 700;
+}
+
+.portion .hint {
+    margin-bottom: 0;
+}
+
+.portion-fields {
+    display: grid;
+    gap: 12px;
+    grid-template-columns: 1fr;
+    margin-top: 12px;
+}
+
+@media (min-width: 480px) {
+    .portion-fields {
+        grid-template-columns: 1fr 1fr;
+    }
+}
+
+.portion-result {
+    margin-top: 12px;
+}
+
+.portion-card {
+    display: grid;
+    gap: 7px;
+    padding: 12px 14px;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-sm);
+}
+
+.portion-kcal {
+    font-size: 1.35rem;
+    font-weight: 700;
+    line-height: 1.1;
+    letter-spacing: -0.02em;
+    color: var(--kcal-fg);
+    font-variant-numeric: tabular-nums;
+}
+
+.portion-kcal span {
+    font-size: 0.78rem;
+    font-weight: 600;
+    color: var(--muted);
+}
+
+.portion-card .macros {
+    justify-content: flex-start;
+}
+
+.portion-share {
+    margin: 0;
+    font-size: 0.78rem;
+    color: var(--muted);
 }
 
 .alert {
