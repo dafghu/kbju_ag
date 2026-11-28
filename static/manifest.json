@@ -1,21 +1,35 @@
 {
+  "id": "/",
   "name": "КБЖУ Агент",
   "short_name": "КБЖУ",
   "description": "Умный калькулятор калорий и БЖУ по ингредиентам",
-  "start_url": "/index.html",
+  "lang": "ru",
+  "dir": "ltr",
+  "start_url": "/",
+  "scope": "/",
   "display": "standalone",
+  "display_override": ["standalone", "minimal-ui"],
   "background_color": "#f2f6f3",
   "theme_color": "#16a34a",
+  "categories": ["health", "food", "utilities"],
   "icons": [
     {
       "src": "icons/icon-192.png",
       "sizes": "192x192",
-      "type": "image/png"
+      "type": "image/png",
+      "purpose": "any"
     },
     {
       "src": "icons/icon-512.png",
       "sizes": "512x512",
-      "type": "image/png"
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "icons/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
     }
   ]
 }

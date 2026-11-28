@@ -29,6 +29,7 @@ from llm_parser import parse_with_llm
 
 WEB_ROOT = Path(__file__).resolve().parent.parent / "static"
 FRONTEND_ASSETS = {"index.html", "style.css", "app.js", "manifest.json", "sw.js"}
+ICON_ASSETS = {"icon-192.png", "icon-512.png", "apple-touch-icon.png"}
 
 app = FastAPI(title="КБЖУ Агент API")
 
@@ -313,6 +314,16 @@ def status():
 @app.get("/", include_in_schema=False)
 def frontend_index():
     return FileResponse(WEB_ROOT / "index.html", headers={"Cache-Control": "no-cache"})
+
+
+@app.get("/icons/{filename}", include_in_schema=False)
+def frontend_icon(filename: str):
+    if filename not in ICON_ASSETS:
+        raise HTTPException(status_code=404, detail="Not found")
+    return FileResponse(
+        WEB_ROOT / "icons" / filename,
+        headers={"Cache-Control": "public, max-age=86400"},
+    )
 
 
 @app.get("/{filename}", include_in_schema=False)

@@ -1,46 +1,82 @@
-// sw.js
-const CACHE_NAME = 'nutri-pwa-v4';
-const ASSETS_TO_CACHE = [
+// sw.js — кэширует оболочку приложения, чтобы его можно было установить
+// и открыть без сети. Расчёты (/api/*) всегда идут на бэкенд.
+const CACHE_NAME = 'nutri-pwa-v5';
+const APP_SHELL = [
     '/',
     '/index.html',
     '/style.css',
     '/app.js',
-    '/manifest.json'
+    '/manifest.json',
+    '/icons/icon-192.png',
+    '/icons/icon-512.png',
+    '/icons/apple-touch-icon.png'
 ];
-
 
 self.addEventListener('install', (event) => {
     event.waitUntil(
         caches.open(CACHE_NAME)
-            .then((cache) => {
-                console.log('Кешируем файлы приложения');
-                return cache.addAll(ASSETS_TO_CACHE);
-            })
+            .then((cache) => cache.addAll(APP_SHELL))
+            .then(() => self.skipWaiting())
     );
 });
 
 self.addEventListener('activate', (event) => {
     event.waitUntil(
-        caches.keys().then((cacheNames) => {
-            return Promise.all(
-                cacheNames.map((cacheName) => {
-                    if (cacheName !== CACHE_NAME) {
-                        return caches.delete(cacheName);
-                    }
-                })
-            );
-        })
+        caches.keys()
+            .then((cacheNames) => Promise.all(
+                cacheNames
+                    .filter((cacheName) => cacheName !== CACHE_NAME)
+                    .map((cacheName) => caches.delete(cacheName))
+            ))
+            .then(() => self.clients.claim())
     );
 });
 
 self.addEventListener('fetch', (event) => {
-    if (event.request.method !== 'GET') return;
+    const { request } = event;
 
-    const url = new URL(event.request.url);
+    if (request.method !== 'GET') return;
+
+    const url = new URL(request.url);
     if (url.origin !== self.location.origin) return;
 
+    // API не кэшируем: ответ зависит от введённых продуктов и LLM.
+    if (url.pathname.startsWith('/api/')) return;
+
+    // Навигация: сначала сеть, офлайн — сохранённая оболочка.
+    if (request.mode === 'navigate') {
+        event.respondWith(
+            fetch(request)
+                .then((response) => {
+                    if (response.ok) {
+                        const copy = response.clone();
+                        caches.open(CACHE_NAME)
+                            .then((cache) => cache.put(request, copy));
+                    }
+                    return response;
+                })
+                .catch(async () => (
+                    await caches.match(request)
+                ) || caches.match('/index.html'))
+        );
+        return;
+    }
+
+    // Статика: сразу из кэша, в фоне обновляем копию.
     event.respondWith(
-        caches.match(event.request)
-            .then((response) => response || fetch(event.request))
+        caches.match(request).then((cached) => {
+            const network = fetch(request)
+                .then((response) => {
+                    if (response.ok && response.type === 'basic') {
+                        const copy = response.clone();
+                        caches.open(CACHE_NAME)
+                            .then((cache) => cache.put(request, copy));
+                    }
+                    return response;
+                })
+                .catch(() => cached);
+
+            return cached || network;
+        })
     );
 });

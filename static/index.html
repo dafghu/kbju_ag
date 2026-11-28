@@ -7,6 +7,12 @@
     <title>КБЖУ Агент</title>
     <meta name="theme-color" content="#f2f6f3" media="(prefers-color-scheme: light)">
     <meta name="theme-color" content="#0c1210" media="(prefers-color-scheme: dark)">
+    <meta name="mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-title" content="КБЖУ">
+    <meta name="apple-mobile-web-app-status-bar-style" content="default">
+    <link rel="icon" href="icons/icon-192.png" type="image/png">
+    <link rel="apple-touch-icon" href="icons/apple-touch-icon.png" sizes="180x180">
     <link rel="stylesheet" href="style.css">
     <link rel="manifest" href="manifest.json">
 </head>
@@ -94,5 +100,16 @@
     </div>
 
     <script src="app.js" defer></script>
+    <script>
+        // Service worker делает интерфейс устанавливаемым и кэширует оболочку
+        // для офлайн-запуска. Сами расчёты всё равно требуют бэкенд.
+        if ('serviceWorker' in navigator) {
+            window.addEventListener('load', () => {
+                navigator.serviceWorker.register('sw.js').catch((error) => {
+                    console.warn('Service worker не зарегистрирован:', error);
+                });
+            });
+        }
+    </script>
 </body>
 </html>
