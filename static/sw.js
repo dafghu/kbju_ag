@@ -1,6 +1,9 @@
 // sw.js — кэширует оболочку приложения, чтобы его можно было установить
 // и открыть без сети. Расчёты (/api/*) всегда идут на бэкенд.
-const CACHE_NAME = 'nutri-pwa-v7';
+// При изменении оболочки поднимите VERSION и такой же номер в ?v= у
+// style.css и app.js в index.html — тогда браузер не возьмёт старую копию.
+const VERSION = '8';
+const CACHE_NAME = `nutri-pwa-v${VERSION}`;
 const APP_SHELL = [
     '/',
     '/index.html',
@@ -62,21 +65,27 @@ self.addEventListener('fetch', (event) => {
         return;
     }
 
-    // Статика: сразу из кэша, в фоне обновляем копию.
+    // Статика: сначала сеть, чтобы после деплоя сразу подхватывались
+    // свежие стили и скрипты; офлайн — копия из кэша. Ссылки в index.html
+    // идут с ?v=..., поэтому дополнительно ищем копию без версии.
     event.respondWith(
-        caches.match(request).then((cached) => {
-            const network = fetch(request)
-                .then((response) => {
-                    if (response.ok && response.type === 'basic') {
-                        const copy = response.clone();
-                        caches.open(CACHE_NAME)
-                            .then((cache) => cache.put(request, copy));
-                    }
-                    return response;
-                })
-                .catch(() => cached);
-
-            return cached || network;
-        })
+        fetch(request)
+            .then((response) => {
+                if (response.ok && response.type === 'basic') {
+                    const copy = response.clone();
+                    caches.open(CACHE_NAME)
+                        .then((cache) => cache.put(request, copy));
+                }
+                return response;
+            })
+            .catch(async () => (
+                await caches.match(request)
+            ) || caches.match(stripVersion(url)) || Response.error())
     );
 });
+
+function stripVersion(url) {
+    const copy = new URL(url.href);
+    copy.search = '';
+    return copy.href;
+}

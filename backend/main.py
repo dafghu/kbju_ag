@@ -406,4 +406,9 @@ def frontend_icon(filename: str):
 def frontend_asset(filename: str):
     if filename not in FRONTEND_ASSETS:
         raise HTTPException(status_code=404, detail="Not found")
-    return FileResponse(WEB_ROOT / filename)
+    # no-cache: браузер и промежуточные прокси обязаны перепроверять файл,
+    # иначе после деплоя может остаться старая версия CSS/JS.
+    return FileResponse(
+        WEB_ROOT / filename,
+        headers={"Cache-Control": "no-cache"},
+    )
