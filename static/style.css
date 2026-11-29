@@ -178,6 +178,32 @@ h1 {
     box-shadow: var(--shadow-card);
 }
 
+.card + .card {
+    margin-top: 18px;
+}
+
+.step-eyebrow {
+    margin: 0 0 2px;
+    font-size: 0.7rem;
+    font-weight: 700;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    color: var(--accent-strong);
+}
+
+.card-title {
+    margin: 0;
+    font-size: clamp(1.18rem, 3.6vw, 1.4rem);
+    letter-spacing: -0.02em;
+}
+
+.card-subtitle {
+    max-width: 56ch;
+    margin: 4px 0 18px;
+    font-size: 0.88rem;
+    color: var(--muted);
+}
+
 .form {
     display: grid;
     gap: 18px;
@@ -200,7 +226,20 @@ h1 {
     }
 }
 
-label {
+.grid-3 {
+    display: grid;
+    gap: 14px;
+    grid-template-columns: 1fr;
+}
+
+@media (min-width: 520px) {
+    .grid-3 {
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+    }
+}
+
+label,
+.field-label {
     font-size: 0.92rem;
     font-weight: 600;
 }
@@ -258,6 +297,60 @@ select:focus {
     font-size: 0.78rem;
     line-height: 1.4;
     color: var(--muted);
+}
+
+/* ---------- Выбор варианта (пол, цель) ---------- */
+
+.segmented {
+    display: grid;
+    grid-auto-flow: column;
+    grid-auto-columns: 1fr;
+    gap: 4px;
+    padding: 4px;
+    background: var(--surface-2);
+    border: 1px solid var(--border-strong);
+    border-radius: var(--radius-sm);
+}
+
+.segment {
+    position: relative;
+    min-width: 0;
+}
+
+.segment input {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    opacity: 0;
+    pointer-events: none;
+}
+
+.segment span {
+    display: block;
+    padding: 9px 6px;
+    font-size: 0.85rem;
+    font-weight: 600;
+    line-height: 1.25;
+    text-align: center;
+    color: var(--muted);
+    border-radius: 9px;
+    cursor: pointer;
+    transition: color 0.18s ease, background-color 0.18s ease,
+        box-shadow 0.18s ease;
+}
+
+.segment:hover span {
+    color: var(--text);
+}
+
+.segment input:checked + span {
+    color: var(--accent-strong);
+    background: var(--surface);
+    box-shadow: 0 1px 2px rgba(18, 60, 36, 0.12);
+}
+
+.segment input:focus-visible + span {
+    box-shadow: 0 0 0 4px var(--accent-ring);
 }
 
 /* ---------- Переключатель «сливаю отвар» ---------- */
@@ -334,9 +427,9 @@ select:focus {
     color: var(--muted);
 }
 
-/* ---------- Кнопка ---------- */
+/* ---------- Кнопки ---------- */
 
-#calculate-btn {
+.btn-primary {
     width: 100%;
     padding: 14px 18px;
     font: inherit;
@@ -352,26 +445,78 @@ select:focus {
     transition: transform 0.14s ease, box-shadow 0.2s ease, filter 0.2s ease;
 }
 
-#calculate-btn:hover:not(:disabled) {
+.btn-primary:hover:not(:disabled) {
     filter: brightness(1.06);
     transform: translateY(-1px);
     box-shadow: 0 16px 32px -14px rgba(22, 163, 74, 0.9);
 }
 
-#calculate-btn:active:not(:disabled) {
+.btn-primary:active:not(:disabled) {
     transform: translateY(0) scale(0.995);
 }
 
-#calculate-btn:focus-visible {
+.btn-primary:focus-visible {
     outline: none;
     box-shadow: 0 0 0 4px var(--accent-ring), var(--shadow-button);
 }
 
-#calculate-btn:disabled {
+.btn-primary:disabled {
     cursor: progress;
     opacity: 0.85;
     transform: none;
     box-shadow: none;
+}
+
+.btn-secondary {
+    width: 100%;
+    margin-top: 14px;
+    padding: 12px 18px;
+    font: inherit;
+    font-weight: 700;
+    color: var(--accent-strong);
+    background: var(--accent-soft);
+    border: 1px solid transparent;
+    border-radius: var(--radius-md);
+    cursor: pointer;
+    transition: background-color 0.18s ease, transform 0.14s ease;
+}
+
+.btn-secondary:hover {
+    background: var(--surface-3);
+    transform: translateY(-1px);
+}
+
+.btn-secondary:active {
+    transform: translateY(0);
+}
+
+.btn-secondary:focus-visible {
+    outline: none;
+    box-shadow: 0 0 0 4px var(--accent-ring);
+}
+
+.link-btn {
+    flex: 0 0 auto;
+    padding: 6px 12px;
+    font: inherit;
+    font-size: 0.8rem;
+    font-weight: 600;
+    color: var(--muted);
+    background: transparent;
+    border: 1px solid var(--border);
+    border-radius: 999px;
+    cursor: pointer;
+    transition: color 0.18s ease, border-color 0.18s ease;
+}
+
+.link-btn:hover {
+    color: var(--text);
+    border-color: var(--border-strong);
+}
+
+.link-btn:focus-visible {
+    outline: none;
+    box-shadow: 0 0 0 4px var(--accent-ring);
 }
 
 /* ---------- Результат ---------- */
@@ -496,6 +641,136 @@ select:focus {
 
 .stat--carbs .stat-value {
     color: var(--c-fg);
+}
+
+/* ---------- Дневная норма ---------- */
+
+.target {
+    animation: rise 0.34s ease both;
+}
+
+.target-head {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 12px;
+    margin-bottom: 14px;
+}
+
+.target-total {
+    display: grid;
+    gap: 2px;
+}
+
+.target-kcal {
+    font-size: clamp(1.6rem, 6vw, 2.1rem);
+    font-weight: 700;
+    line-height: 1.05;
+    letter-spacing: -0.03em;
+    color: var(--kcal-fg);
+    font-variant-numeric: tabular-nums;
+}
+
+.target-kcal span {
+    font-size: 0.78rem;
+    font-weight: 600;
+    letter-spacing: 0;
+    color: var(--muted);
+}
+
+.target-goal {
+    font-size: 0.72rem;
+    font-weight: 700;
+    letter-spacing: 0.07em;
+    text-transform: uppercase;
+    color: var(--accent-strong);
+}
+
+.summary.summary--three {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    margin-bottom: 12px;
+}
+
+.target-meta {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    margin: 0 0 12px;
+}
+
+.target-facts {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px 18px;
+    margin-bottom: 14px;
+    font-size: 0.8rem;
+    color: var(--muted);
+}
+
+.target-facts strong {
+    color: var(--text);
+    font-variant-numeric: tabular-nums;
+}
+
+.target .notes {
+    margin-top: 0;
+}
+
+/* ---------- Доля от дневной нормы ---------- */
+
+.share {
+    margin: -4px 0 18px;
+    padding: 12px 14px;
+    background: var(--surface-2);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-md);
+}
+
+.share-top {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 4px 8px;
+    margin-bottom: 8px;
+}
+
+.share-value {
+    font-size: 1.05rem;
+    font-weight: 700;
+    color: var(--accent-strong);
+    font-variant-numeric: tabular-nums;
+}
+
+.share-label {
+    font-size: 0.78rem;
+    color: var(--muted);
+}
+
+.share-bar {
+    height: 7px;
+    background: var(--surface-3);
+    border-radius: 999px;
+    overflow: hidden;
+}
+
+.share-bar span {
+    display: block;
+    height: 100%;
+    background: linear-gradient(90deg, #22c55e, #15803d);
+    border-radius: 999px;
+}
+
+.macros.share-macros {
+    justify-content: flex-start;
+    margin-top: 9px;
+}
+
+.share--over .share-value {
+    color: var(--f-fg);
+}
+
+.share--over .share-bar span {
+    background: linear-gradient(90deg, #f59e0b, #b91c1c);
 }
 
 /* Пересчёт на 100 г */

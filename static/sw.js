@@ -1,6 +1,6 @@
 // sw.js — кэширует оболочку приложения, чтобы его можно было установить
 // и открыть без сети. Расчёты (/api/*) всегда идут на бэкенд.
-const CACHE_NAME = 'nutri-pwa-v6';
+const CACHE_NAME = 'nutri-pwa-v7';
 const APP_SHELL = [
     '/',
     '/index.html',

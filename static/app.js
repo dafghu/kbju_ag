@@ -1,4 +1,23 @@
 // app.js
+
+// ---------- Шаг 1: параметры тела ----------
+const profileCard = document.getElementById('profile-card');
+const profileForm = document.getElementById('profile-form');
+const profileBtn = document.getElementById('profile-btn');
+const profileError = document.getElementById('profile-error');
+const targetResult = document.getElementById('target-result');
+const profileTitle = document.getElementById('profile-title');
+const profileSubtitle = document.getElementById('profile-subtitle');
+
+// Заголовки формы запоминаем как есть, чтобы вернуть их при редактировании.
+const PROFILE_FORM_TEXT = {
+    title: profileTitle.textContent,
+    subtitle: profileSubtitle.textContent,
+};
+
+// ---------- Шаг 2: расчёт блюда ----------
+const mealCard = document.getElementById('meal-card');
+const mealSubtitle = document.getElementById('meal-subtitle');
 const form = document.getElementById('meal-form');
 const resultSection = document.getElementById('result');
 const resultContent = document.getElementById('result-content');
@@ -11,28 +30,37 @@ const API_PORT = 8001;
 // const BACKEND_URL_OVERRIDE = 'https://my-app.onrender.com/api/calculate';
 const BACKEND_URL_OVERRIDE = '';
 
-function resolveBackendUrl() {
-    if (BACKEND_URL_OVERRIDE) return BACKEND_URL_OVERRIDE;
+function resolveApiUrl(path) {
+    if (BACKEND_URL_OVERRIDE) {
+        // Обратная совместимость: override может указывать прямо на
+        // /api/calculate. Остальные эндпоинты берём от того же корня.
+        if (path === '/api/calculate') return BACKEND_URL_OVERRIDE;
+        return BACKEND_URL_OVERRIDE.replace(/\/api\/calculate\/?$/, '') + path;
+    }
 
     // На проде (Render и т.п.) фронтенд отдаёт тот же бэкенд,
     // поэтому всегда идём на относительный путь своего origin.
     // Без этой проверки на https://app.onrender.com порт пустой,
     // и запрос уходил бы на несуществующий :8001.
     const isLocal = ['localhost', '127.0.0.1'].includes(window.location.hostname);
-    if (!isLocal) return '/api/calculate';
+    if (!isLocal) return path;
 
     // Локально: если страницу отдаёт сам FastAPI — тот же origin.
-    if (window.location.port === String(API_PORT)) {
-        return '/api/calculate';
-    }
+    if (window.location.port === String(API_PORT)) return path;
 
     // Локально (статический сервер на 8000, Live Server на 5500 и т.п.)
     // обращаемся к бэкенду на localhost/127.0.0.1:8001.
     const protocol = window.location.protocol === 'https:' ? 'https:' : 'http:';
-    return `${protocol}//${window.location.hostname}:${API_PORT}/api/calculate`;
+    return `${protocol}//${window.location.hostname}:${API_PORT}${path}`;
 }
 
-const BACKEND_URL = resolveBackendUrl();
+const TARGET_URL = resolveApiUrl('/api/target');
+const BACKEND_URL = resolveApiUrl('/api/calculate');
+
+// Дневная норма, посчитанная на шаге 1. Из неё же считаем долю блюда.
+let dailyTarget = null;
+
+const STORAGE_KEY = 'kbju.profile.v1';
 
 const reduceMotion = () =>
     window.matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -55,6 +83,283 @@ const formatNumber = (value) => {
 const macroChip = (type, label, value) =>
     `<span class="macro macro--${type}">${label} ${formatNumber(value)}</span>`;
 
+// ---------- Сохранение параметров ----------
+
+function loadState() {
+    try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        if (!raw) return null;
+        const state = JSON.parse(raw);
+        return state && typeof state === 'object' ? state : null;
+    } catch (error) {
+        console.warn('Не удалось прочитать сохранённые параметры:', error);
+        return null;
+    }
+}
+
+function saveState(profile, target) {
+    try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify({ profile, target }));
+    } catch (error) {
+        console.warn('Не удалось сохранить параметры:', error);
+    }
+}
+
+// ---------- Шаг 1: форма параметров ----------
+
+const checkedValue = (name) => {
+    const input = document.querySelector(`input[name="${name}"]:checked`);
+    return input ? input.value : null;
+};
+
+function readProfile() {
+    return {
+        sex: checkedValue('sex') || 'male',
+        age: Number(document.getElementById('age').value),
+        height_cm: Number(document.getElementById('height').value),
+        weight_kg: Number(document.getElementById('weight').value),
+        activity: document.getElementById('activity').value,
+        goal: checkedValue('goal') || 'maintain',
+    };
+}
+
+function applyProfile(profile) {
+    if (!profile) return;
+
+    for (const name of ['sex', 'goal']) {
+        const value = profile[name];
+        if (!value) continue;
+        const input = document.querySelector(
+            `input[name="${name}"][value="${value}"]`,
+        );
+        if (input) input.checked = true;
+    }
+
+    const fields = {
+        height: profile.height_cm,
+        weight: profile.weight_kg,
+        age: profile.age,
+        activity: profile.activity,
+    };
+
+    for (const [id, value] of Object.entries(fields)) {
+        if (value === undefined || value === null || value === '') continue;
+        document.getElementById(id).value = value;
+    }
+}
+
+function validateProfile(profile) {
+    if (!(profile.height_cm >= 100 && profile.height_cm <= 250)) {
+        return 'Укажите рост от 100 до 250 см.';
+    }
+    if (!(profile.weight_kg >= 25 && profile.weight_kg <= 350)) {
+        return 'Укажите вес от 25 до 350 кг.';
+    }
+    if (!(profile.age >= 14 && profile.age <= 100)) {
+        return 'Укажите возраст от 14 до 100 лет.';
+    }
+    return null;
+}
+
+function showProfileError(message) {
+    profileError.textContent = message;
+    profileError.classList.remove('hidden');
+}
+
+function clearProfileError() {
+    profileError.textContent = '';
+    profileError.classList.add('hidden');
+}
+
+function setButtonBusy(button, busy, idleText, busyText) {
+    button.disabled = busy;
+    button.textContent = busy ? busyText : idleText;
+}
+
+async function postJson(url, body) {
+    const response = await fetch(url, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(body),
+    });
+    if (!response.ok) throw new Error(`Ошибка сервера: ${response.status}`);
+    return response.json();
+}
+
+const backendHint = () => 'Не удалось связаться с API. Запустите бэкенд '
+    + '(cd backend, затем uvicorn main:app --port 8001) '
+    + 'и откройте http://localhost:8001.';
+
+function targetPills(target) {
+    const profile = target.profile || {};
+    const pills = [];
+
+    if (profile.sex_label) {
+        pills.push(`<span class="pill">${escapeHtml(profile.sex_label)}</span>`);
+    }
+    if (profile.height_cm && profile.weight_kg) {
+        pills.push(
+            `<span class="pill">${formatNumber(profile.height_cm)} см · `
+            + `${formatNumber(profile.weight_kg)} кг</span>`,
+        );
+    }
+    if (profile.age) {
+        pills.push(`<span class="pill">${formatNumber(profile.age)} лет</span>`);
+    }
+    if (target.bmi) {
+        pills.push(
+            `<span class="pill">ИМТ ${formatNumber(target.bmi)} · `
+            + `${escapeHtml(target.bmi_category || '')}</span>`,
+        );
+    }
+
+    return pills.join('');
+}
+
+function targetHtml(target) {
+    const notes = (target.notes || [])
+        .map((note) => `<li>${escapeHtml(note)}</li>`)
+        .join('');
+
+    return `
+        <div class="target-head">
+            <div class="target-total">
+                <span class="target-kcal">
+                    ${Math.round(Number(target.calories))}
+                    <span>ккал в день</span>
+                </span>
+                <span class="target-goal">${escapeHtml(target.goal_label || '')}</span>
+            </div>
+            <button type="button" class="link-btn" id="edit-profile">Изменить</button>
+        </div>
+
+        <div class="summary summary--three">
+            <div class="stat stat--protein">
+                <span class="stat-label">Белки</span>
+                <span class="stat-value">${formatNumber(target.protein)}</span>
+                <span class="stat-unit">г</span>
+            </div>
+            <div class="stat stat--fat">
+                <span class="stat-label">Жиры</span>
+                <span class="stat-value">${formatNumber(target.fat)}</span>
+                <span class="stat-unit">г</span>
+            </div>
+            <div class="stat stat--carbs">
+                <span class="stat-label">Углеводы</span>
+                <span class="stat-value">${formatNumber(target.carbs)}</span>
+                <span class="stat-unit">г</span>
+            </div>
+        </div>
+
+        <div class="target-meta">${targetPills(target)}</div>
+
+        <div class="target-facts">
+            <span>Основной обмен:
+                <strong>${Math.round(Number(target.bmr) || 0)}</strong> ккал</span>
+            <span>С активностью:
+                <strong>${Math.round(Number(target.tdee) || 0)}</strong> ккал</span>
+        </div>
+
+        ${notes ? `
+            <div class="notes">
+                <p class="notes-title">Как посчитано</p>
+                <ul class="notes-list">${notes}</ul>
+            </div>
+        ` : ''}
+
+        <button type="button" class="btn-secondary" id="go-meal">
+            Перейти к расчёту блюда
+        </button>
+    `;
+}
+
+function renderTarget(target, { scroll = true } = {}) {
+    dailyTarget = target;
+
+    targetResult.innerHTML = targetHtml(target);
+    targetResult.classList.remove('hidden');
+    profileForm.classList.add('hidden');
+
+    profileTitle.textContent = 'Ваша дневная норма';
+    profileSubtitle.textContent = 'Ориентир на день. Параметры можно изменить '
+        + 'в любой момент.';
+
+    // После нормы открываем второй шаг — расчёт блюда.
+    mealCard.classList.remove('hidden');
+    mealSubtitle.textContent = `Дневная норма: `
+        + `${Math.round(Number(target.calories))} ккал · `
+        + `Б ${formatNumber(target.protein)} · `
+        + `Ж ${formatNumber(target.fat)} · `
+        + `У ${formatNumber(target.carbs)}.`;
+
+    // Норма изменилась — старый результат блюда к ней уже не относится.
+    resultSection.classList.add('hidden');
+    resultContent.innerHTML = '';
+
+    document.getElementById('edit-profile')
+        .addEventListener('click', startEditing);
+
+    document.getElementById('go-meal').addEventListener('click', () => {
+        mealCard.scrollIntoView({
+            behavior: reduceMotion() ? 'auto' : 'smooth',
+            block: 'start',
+        });
+        document.getElementById('ingredients').focus({ preventScroll: true });
+    });
+
+    if (scroll) {
+        targetResult.scrollIntoView({
+            behavior: reduceMotion() ? 'auto' : 'smooth',
+            block: 'nearest',
+        });
+    }
+}
+
+function startEditing() {
+    applyProfile(dailyTarget && dailyTarget.profile);
+
+    targetResult.classList.add('hidden');
+    targetResult.innerHTML = '';
+    profileForm.classList.remove('hidden');
+    clearProfileError();
+
+    profileTitle.textContent = PROFILE_FORM_TEXT.title;
+    profileSubtitle.textContent = PROFILE_FORM_TEXT.subtitle;
+
+    profileCard.scrollIntoView({
+        behavior: reduceMotion() ? 'auto' : 'smooth',
+        block: 'start',
+    });
+    document.getElementById('height').focus({ preventScroll: true });
+}
+
+profileForm.addEventListener('submit', async (event) => {
+    event.preventDefault();
+    clearProfileError();
+
+    const profile = readProfile();
+    const problem = validateProfile(profile);
+    if (problem) {
+        showProfileError(problem);
+        return;
+    }
+
+    setButtonBusy(profileBtn, true, 'Рассчитать норму', 'Считаем…');
+
+    try {
+        const target = await postJson(TARGET_URL, profile);
+        saveState(profile, target);
+        renderTarget(target);
+    } catch (error) {
+        console.error('Ошибка расчёта нормы:', error);
+        showProfileError(backendHint());
+    } finally {
+        setButtonBusy(profileBtn, false, 'Рассчитать норму', 'Считаем…');
+    }
+});
+
+// ---------- Шаг 2: расчёт блюда ----------
+
 form.addEventListener('submit', async (event) => {
     // КРИТИЧЕСКИ ВАЖНО: предотвращаем перезагрузку страницы
     event.preventDefault();
@@ -69,36 +374,23 @@ form.addEventListener('submit', async (event) => {
         return;
     }
 
-    calculateBtn.disabled = true;
-    calculateBtn.textContent = 'Считаем…';
+    setButtonBusy(calculateBtn, true, 'Рассчитать КБЖУ', 'Считаем…');
 
     try {
-        const response = await fetch(BACKEND_URL, {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({
-                ingredients: ingredientsText,
-                cooking_method: cookingMethod,
-                drained: drained,
-                oil_grams: oilGrams,
-            }),
+        const data = await postJson(BACKEND_URL, {
+            ingredients: ingredientsText,
+            cooking_method: cookingMethod,
+            drained: drained,
+            oil_grams: oilGrams,
         });
 
-        if (!response.ok) throw new Error(`Ошибка сервера: ${response.status}`);
-
-        const data = await response.json();
         showResult(data);
 
     } catch (error) {
         console.error('Ошибка:', error);
-        showResult({
-            error: 'Не удалось связаться с API. Запустите бэкенд '
-                + '(cd backend, затем uvicorn main:app --port 8001) '
-                + 'и откройте http://localhost:8001.',
-        });
+        showResult({ error: backendHint() });
     } finally {
-        calculateBtn.disabled = false;
-        calculateBtn.textContent = 'Рассчитать КБЖУ';
+        setButtonBusy(calculateBtn, false, 'Рассчитать КБЖУ', 'Считаем…');
     }
 });
 
@@ -129,9 +421,47 @@ function per100Html(data, factor) {
     `;
 }
 
+// Доля блюда от дневной нормы, посчитанной на шаге 1.
+function dailyShareHtml(data) {
+    if (!dailyTarget || !(Number(dailyTarget.calories) > 0)) return '';
+
+    const target = Number(dailyTarget.calories);
+    const percent = Math.round((Number(data.calories) / target) * 100);
+    const width = Math.max(0, Math.min(100, percent));
+
+    const rows = [
+        ['protein', 'Б', data.protein, dailyTarget.protein],
+        ['fat', 'Ж', data.fat, dailyTarget.fat],
+        ['carbs', 'У', data.carbs, dailyTarget.carbs],
+    ];
+
+    const chips = rows.map(([type, label, value, norm]) =>
+        `<span class="macro macro--${type}">`
+        + `${label} ${formatNumber(value)} из ${formatNumber(norm)}</span>`,
+    ).join('');
+
+    return `
+        <div class="share${percent > 100 ? ' share--over' : ''}">
+            <div class="share-top">
+                <span class="share-value">${percent} %</span>
+                <span class="share-label">
+                    от дневной нормы калорий · ${formatNumber(target)} ккал
+                </span>
+            </div>
+            <div class="share-bar">
+                <span style="width: ${width}%"></span>
+            </div>
+            <span class="macros share-macros">${chips}</span>
+        </div>
+    `;
+}
+
 function portionCardHtml(data, dish, portion) {
     const values = scaleNutrients(data, portion / dish);
     const share = Math.round((portion / dish) * 100);
+    const dailyShare = dailyTarget && Number(dailyTarget.calories) > 0
+        ? Math.round((values.calories / Number(dailyTarget.calories)) * 100)
+        : null;
 
     return `
         <div class="portion-card">
@@ -146,6 +476,11 @@ function portionCardHtml(data, dish, portion) {
             <p class="portion-share">
                 Порция ${formatNumber(portion)} г — это ${share} % готового блюда.
             </p>
+            ${dailyShare !== null ? `
+                <p class="portion-share">
+                    Это ${dailyShare} % дневной нормы калорий.
+                </p>
+            ` : ''}
         </div>
     `;
 }
@@ -258,6 +593,8 @@ function showResult(data) {
         </div>
     `;
 
+    html += dailyShareHtml(data);
+
     // Вес блюда: из ответа API, а если его нет — сумма граммовок в разбивке.
     const dishWeight = Number(data.dish_weight_g)
         || (data.details || []).reduce(
@@ -325,3 +662,18 @@ function showResult(data) {
     attachPortionHandlers(data);
     revealResult();
 }
+
+// ---------- Восстановление сохранённых параметров ----------
+
+function restoreState() {
+    const state = loadState();
+    if (!state) return;
+
+    if (state.profile) applyProfile(state.profile);
+
+    if (state.target && Number(state.target.calories) > 0) {
+        renderTarget(state.target, { scroll: false });
+    }
+}
+
+restoreState();

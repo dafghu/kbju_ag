@@ -3,6 +3,7 @@ import os
 import re
 import sys
 from pathlib import Path
+from typing import Literal
 
 # Приложение могут запускать по-разному:
 #   uvicorn main:app --app-dir backend   (main уже в sys.path)
@@ -26,6 +27,7 @@ from cooking import (
 )
 from food_db import FOOD_DB, UNIT_GRAMS
 from llm_parser import parse_with_llm
+from nutrition import calculate_target
 
 WEB_ROOT = Path(__file__).resolve().parent.parent / "static"
 FRONTEND_ASSETS = {"index.html", "style.css", "app.js", "manifest.json", "sw.js"}
@@ -65,6 +67,19 @@ class MealRequest(BaseModel):
     # а порция не рассчитывается (её можно указать после расчёта в интерфейсе).
     total_weight_g: float | None = Field(default=None, ge=0, le=100000)
     portion_weight_g: float | None = Field(default=None, ge=0, le=100000)
+
+
+class TargetRequest(BaseModel):
+    """Параметры тела для расчёта дневной нормы КБЖУ."""
+
+    sex: Literal["male", "female"]
+    age: int = Field(ge=14, le=100)
+    height_cm: float = Field(ge=100, le=250)
+    weight_kg: float = Field(ge=25, le=350)
+    activity: Literal[
+        "sedentary", "light", "moderate", "high", "very_high"
+    ] = "moderate"
+    goal: Literal["lose", "maintain", "gain"] = "maintain"
 
 
 def parse_ingredients_regex(text: str) -> list[tuple[str, float]]:
@@ -350,6 +365,19 @@ def calculate(request: MealRequest):
         "parsed_ingredients": [{"name": n, "grams": g} for n, g in parsed],
         "details": details,
     }
+
+
+@app.post("/api/target")
+def daily_target(request: TargetRequest):
+    """Дневная норма КБЖУ по полу, возрасту, росту, весу и активности."""
+    return calculate_target(
+        sex=request.sex,
+        age=request.age,
+        height_cm=float(request.height_cm),
+        weight_kg=float(request.weight_kg),
+        activity=request.activity,
+        goal=request.goal,
+    )
 
 
 @app.get("/api/status")
