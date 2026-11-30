@@ -712,6 +712,10 @@ select:focus {
     font-variant-numeric: tabular-nums;
 }
 
+.target-facts .target-fact--deficit strong {
+    color: var(--accent-strong);
+}
+
 .target .notes {
     margin-top: 0;
 }

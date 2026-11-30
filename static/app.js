@@ -244,6 +244,11 @@ function targetHtml(target) {
         .map((note) => `<li>${escapeHtml(note)}</li>`)
         .join('');
 
+    const tdee = Number(target.tdee);
+    const hasTdee = Number.isFinite(tdee) && tdee > 0;
+    const deficit10 = hasTdee ? Math.round(tdee * 0.9) : null;
+    const deficit20 = hasTdee ? Math.round(tdee * 0.8) : null;
+
     return `
         <div class="target-head">
             <div class="target-total">
@@ -281,6 +286,12 @@ function targetHtml(target) {
                 <strong>${Math.round(Number(target.bmr) || 0)}</strong> ккал</span>
             <span>С активностью:
                 <strong>${Math.round(Number(target.tdee) || 0)}</strong> ккал</span>
+            ${hasTdee ? `
+                <span class="target-fact--deficit">Дефицит 10%:
+                    <strong>${deficit10}</strong> ккал</span>
+                <span class="target-fact--deficit">Дефицит 20%:
+                    <strong>${deficit20}</strong> ккал</span>
+            ` : ''}
         </div>
 
         ${notes ? `

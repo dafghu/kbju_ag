@@ -2,7 +2,7 @@
 // и открыть без сети. Расчёты (/api/*) всегда идут на бэкенд.
 // При изменении оболочки поднимите VERSION и такой же номер в ?v= у
 // style.css и app.js в index.html — тогда браузер не возьмёт старую копию.
-const VERSION = '9';
+const VERSION = '10';
 const CACHE_NAME = `nutri-pwa-v${VERSION}`;
 const APP_SHELL = [
     '/',
