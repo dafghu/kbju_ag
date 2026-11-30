@@ -23,6 +23,14 @@ const resultSection = document.getElementById('result');
 const resultContent = document.getElementById('result-content');
 const calculateBtn = document.getElementById('calculate-btn');
 
+// Окно проверки продуктов перед показом итога.
+const editorDialog = document.getElementById('product-editor');
+const editorForm = document.getElementById('editor-form');
+const editorList = document.getElementById('editor-list');
+const editorTotal = document.getElementById('editor-total');
+const editorClose = document.getElementById('editor-close');
+const editorSkip = document.getElementById('editor-skip');
+
 // Порт, на котором запущен FastAPI.
 const API_PORT = 8001;
 
@@ -79,6 +87,21 @@ const formatNumber = (value) => {
     if (!Number.isFinite(number)) return '0';
     return number.toLocaleString('ru-RU', { maximumFractionDigits: 1 });
 };
+
+const round1 = (value) => {
+    const number = Number(value);
+    return Number.isFinite(number) ? Math.round(number * 10) / 10 : 0;
+};
+
+// Значение для <input type="number">: точка как разделитель, без хвостовых нулей.
+const inputValue = (value) => {
+    const number = Number(value);
+    if (!Number.isFinite(number)) return '';
+    return String(round1(number));
+};
+
+const hasNutrientValues = (values) => ['calories', 'protein', 'fat', 'carbs']
+    .some((key) => Number(values && values[key]) > 0);
 
 const macroChip = (type, label, value) =>
     `<span class="macro macro--${type}">${label} ${formatNumber(value)}</span>`;
@@ -374,6 +397,10 @@ form.addEventListener('submit', async (event) => {
         return;
     }
 
+    // Старый результат к новому расчёту уже не относится.
+    resultSection.classList.add('hidden');
+    resultContent.innerHTML = '';
+
     setButtonBusy(calculateBtn, true, 'Рассчитать КБЖУ', 'Считаем…');
 
     try {
@@ -384,7 +411,12 @@ form.addEventListener('submit', async (event) => {
             oil_grams: oilGrams,
         });
 
-        showResult(data);
+        if (!data.error && data.details && data.details.length) {
+            // Сначала показываем продукты: пользователь может поправить КБЖУ.
+            openProductEditor(data);
+        } else {
+            showResult(data);
+        }
 
     } catch (error) {
         console.error('Ошибка:', error);
@@ -542,6 +574,257 @@ function attachPortionHandlers(data) {
     update();
 }
 
+// ---------- Окно проверки продуктов ----------
+
+let editorContext = null;
+let editorApplied = false;
+
+function per100FromItem(item) {
+    const grams = Number(item.grams) || 0;
+    if (item.found === false || grams <= 0) return null;
+
+    const factor = 100 / grams;
+    return {
+        calories: round1((Number(item.calories) || 0) * factor),
+        protein: round1((Number(item.protein) || 0) * factor),
+        fat: round1((Number(item.fat) || 0) * factor),
+        carbs: round1((Number(item.carbs) || 0) * factor),
+    };
+}
+
+const inputOrBlank = (value) => (
+    value === null || value === undefined ? '' : inputValue(value)
+);
+
+function editorField(field, label, value) {
+    return `
+        <label class="editor-field editor-field--${field}">
+            <span>${label}</span>
+            <input type="number" data-field="${field}" min="0" max="10000"
+                   step="0.1" inputmode="decimal"
+                   value="${inputOrBlank(value)}" placeholder="0">
+        </label>
+    `;
+}
+
+function editorRowHtml(item, index) {
+    const per100 = item.initial;
+    const missingNote = item.known
+        ? ''
+        : '<p class="editor-note">Не найдено в базе — можно ввести значения с упаковки.</p>';
+
+    return `
+        <div class="editor-row" data-index="${index}">
+            <div class="editor-row-head">
+                <span class="editor-name">${escapeHtml(item.name || 'Без названия')}</span>
+                <span class="editor-grams">${formatNumber(item.grams)} г</span>
+            </div>
+            <div class="editor-grid">
+                ${editorField('calories', 'Ккал', per100 ? per100.calories : null)}
+                ${editorField('protein', 'Белки', per100 ? per100.protein : null)}
+                ${editorField('fat', 'Жиры', per100 ? per100.fat : null)}
+                ${editorField('carbs', 'Углеводы', per100 ? per100.carbs : null)}
+            </div>
+            ${missingNote}
+        </div>
+    `;
+}
+
+function openProductEditor(data) {
+    const items = (data.details || []).map((item) => {
+        const grams = Number(item.grams) || 0;
+        const known = item.found !== false;
+
+        return {
+            name: String(item.name || ''),
+            grams,
+            known,
+            initial: known ? per100FromItem(item) : null,
+            original: item,
+        };
+    });
+
+    editorContext = { data, items };
+    editorApplied = false;
+    editorList.innerHTML = items.map(editorRowHtml).join('');
+    updateEditorTotal();
+
+    if (typeof editorDialog.showModal === 'function') {
+        editorDialog.showModal();
+    } else {
+        editorDialog.setAttribute('open', '');
+    }
+
+    const firstInput = editorList.querySelector('input');
+    if (firstInput) firstInput.focus({ preventScroll: true });
+}
+
+function readEditorItems() {
+    if (!editorContext) return [];
+
+    return [...editorList.querySelectorAll('.editor-row')].map((row) => {
+        const source = editorContext.items[Number(row.dataset.index)];
+        const per100 = {};
+
+        row.querySelectorAll('input[data-field]').forEach((input) => {
+            const value = parseFloat(input.value);
+            per100[input.dataset.field] = Number.isFinite(value) && value > 0
+                ? value
+                : 0;
+        });
+
+        return { ...source, per100 };
+    });
+}
+
+function scaledItemValues(per100, grams) {
+    const factor = (Number(grams) || 0) / 100;
+    return {
+        calories: round1((Number(per100.calories) || 0) * factor),
+        protein: round1((Number(per100.protein) || 0) * factor),
+        fat: round1((Number(per100.fat) || 0) * factor),
+        carbs: round1((Number(per100.carbs) || 0) * factor),
+    };
+}
+
+function updateEditorTotal() {
+    const totals = { calories: 0, protein: 0, fat: 0, carbs: 0 };
+
+    for (const item of readEditorItems()) {
+        const edited = per100Changed(item.initial, item.per100);
+        const hasValues = item.known || hasNutrientValues(item.per100);
+        if (!hasValues) continue;
+
+        // Нетронутые строки берём как есть, чтобы итог совпадал с расчётом.
+        const values = item.known && !edited
+            ? {
+                calories: round1(item.original.calories),
+                protein: round1(item.original.protein),
+                fat: round1(item.original.fat),
+                carbs: round1(item.original.carbs),
+            }
+            : scaledItemValues(item.per100, item.grams);
+
+        for (const key of Object.keys(totals)) totals[key] += values[key];
+    }
+    for (const key of Object.keys(totals)) totals[key] = round1(totals[key]);
+
+    editorTotal.innerHTML = `
+        <span class="editor-total-kcal">
+            Итого: <strong>${formatNumber(totals.calories)}</strong> ккал
+        </span>
+        ${macroChip('protein', 'Б', totals.protein)}
+        ${macroChip('fat', 'Ж', totals.fat)}
+        ${macroChip('carbs', 'У', totals.carbs)}
+    `;
+}
+
+function per100Changed(initial, current) {
+    if (!initial) return hasNutrientValues(current);
+    return ['calories', 'protein', 'fat', 'carbs'].some(
+        (key) => Math.abs(
+            (Number(initial[key]) || 0) - (Number(current[key]) || 0),
+        ) > 0.05,
+    );
+}
+
+function buildAdjustedData() {
+    if (!editorContext) return null;
+
+    let manualEdits = 0;
+    const details = readEditorItems().map((item) => {
+        const edited = per100Changed(item.initial, item.per100);
+        const hasValues = item.known || hasNutrientValues(item.per100);
+
+        if (!hasValues) {
+            return { name: item.name, grams: item.grams, found: false };
+        }
+
+        if (edited) manualEdits += 1;
+
+        // Если строку не трогали, оставляем исходные значения без пересчёта:
+        // так итог не «плывёт» из-за округления до десятых.
+        const values = edited
+            ? scaledItemValues(item.per100, item.grams)
+            : {
+                calories: round1(item.original.calories),
+                protein: round1(item.original.protein),
+                fat: round1(item.original.fat),
+                carbs: round1(item.original.carbs),
+            };
+
+        return {
+            name: item.name,
+            grams: item.grams,
+            ...values,
+            found: true,
+            ...(edited ? { edited: true } : {}),
+            ...(!item.known ? { manual: true } : {}),
+        };
+    });
+
+    if (manualEdits === 0) {
+        return { ...editorContext.data, manualEdits: 0 };
+    }
+
+    const totals = { calories: 0, protein: 0, fat: 0, carbs: 0 };
+    for (const item of details) {
+        if (item.found === false) continue;
+        for (const key of Object.keys(totals)) {
+            totals[key] += Number(item[key]) || 0;
+        }
+    }
+    for (const key of Object.keys(totals)) totals[key] = round1(totals[key]);
+
+    return {
+        ...editorContext.data,
+        ...totals,
+        details,
+        manualEdits,
+    };
+}
+
+function closeEditorDialog() {
+    if (typeof editorDialog.close === 'function' && editorDialog.open) {
+        editorDialog.close();
+        return;
+    }
+
+    editorDialog.removeAttribute('open');
+    editorDialog.dispatchEvent(new Event('close'));
+}
+
+editorForm.addEventListener('submit', (event) => {
+    event.preventDefault();
+    if (!editorContext) return;
+
+    const adjusted = buildAdjustedData();
+    editorApplied = true;
+    closeEditorDialog();
+    if (adjusted) showResult(adjusted);
+});
+
+editorClose.addEventListener('click', closeEditorDialog);
+editorSkip.addEventListener('click', closeEditorDialog);
+editorList.addEventListener('input', updateEditorTotal);
+
+// Клик по затемнённому фону — как «оставить как есть».
+editorDialog.addEventListener('click', (event) => {
+    if (event.target === editorDialog) closeEditorDialog();
+});
+
+editorDialog.addEventListener('close', () => {
+    if (!editorContext) return;
+
+    const original = editorContext.data;
+    const wasApplied = editorApplied;
+    editorContext = null;
+    editorApplied = false;
+
+    // Закрыли окно без применения правок — показываем исходный расчёт.
+    if (!wasApplied) showResult(original);
+});
+
 function showResult(data) {
     if (data.error) {
         resultContent.innerHTML = `<div class="alert">${escapeHtml(data.error)}</div>`;
@@ -560,6 +843,11 @@ function showResult(data) {
     }
     if (cooking.oil_grams > 0) {
         pills.push(`<span class="pill">+${formatNumber(cooking.oil_grams)} г масла</span>`);
+    }
+    if (data.manualEdits > 0) {
+        pills.push(
+            `<span class="pill">исправлено вручную: ${formatNumber(data.manualEdits)}</span>`,
+        );
     }
 
     let html = '';
@@ -626,6 +914,9 @@ function showResult(data) {
                         <span class="ingredient-name">${escapeHtml(item.name)}</span>
                         <span class="ingredient-grams">${formatNumber(item.grams)} г</span>
                     </div>
+                    ${item.edited
+                        ? `<span class="badge badge--edited">${item.manual ? 'вручную' : 'исправлено'}</span>`
+                        : ''}
                     <div class="ingredient-values">
                         <span class="ingredient-kcal">${formatNumber(item.calories)} ккал</span>
                         <span class="macros">

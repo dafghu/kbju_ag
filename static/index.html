@@ -13,7 +13,7 @@
     <meta name="apple-mobile-web-app-status-bar-style" content="default">
     <link rel="icon" href="icons/icon-192.png" type="image/png">
     <link rel="apple-touch-icon" href="icons/apple-touch-icon.png" sizes="180x180">
-    <link rel="stylesheet" href="style.css?v=8">
+    <link rel="stylesheet" href="style.css?v=9">
     <link rel="manifest" href="manifest.json">
 </head>
 <body>
@@ -143,7 +143,7 @@
                         placeholder="Например: куриная грудка 200 г, рис 100 г, оливковое масло 1 ст.л."
                         required
                     ></textarea>
-                    <p class="hint">Перечисляйте через запятую или с новой строки.</p>
+                    <p class="hint">Перечисляйте через запятую или с новой строки. После расчёта продукты можно проверить и поправить их КБЖУ.</p>
                 </div>
 
                 <div class="grid-2">
@@ -191,6 +191,36 @@
             <div id="result-content"></div>
         </section>
 
+        <!-- Окно проверки продуктов: значения можно поправить до итога. -->
+        <dialog id="product-editor" class="editor" aria-labelledby="editor-title">
+            <form id="editor-form" class="editor-form">
+                <div class="editor-head">
+                    <div>
+                        <p class="step-eyebrow">Проверка данных</p>
+                        <h2 class="editor-title" id="editor-title">Продукты в блюде</h2>
+                    </div>
+                    <button type="button" class="editor-close" id="editor-close"
+                            aria-label="Закрыть">×</button>
+                </div>
+                <div class="editor-scroll">
+                    <p class="editor-hint">
+                        Значения указаны на 100 г с учётом приготовления.
+                        Если на упаковке другие — исправьте, итог пересчитается.
+                    </p>
+                    <div id="editor-list" class="editor-list"></div>
+                </div>
+                <div id="editor-total" class="editor-total" aria-live="polite"></div>
+                <div class="editor-actions">
+                    <button type="button" class="btn-secondary" id="editor-skip">
+                        Оставить как есть
+                    </button>
+                    <button type="submit" class="btn-primary" id="editor-apply">
+                        Показать результат
+                    </button>
+                </div>
+            </form>
+        </dialog>
+
         <footer class="footer">
             Расчёт носит справочный характер: дневная норма — ориентировочная
             оценка, а КБЖУ блюда зависит от продукта, рецепта и способа
@@ -198,7 +228,7 @@
         </footer>
     </div>
 
-    <script src="app.js?v=8" defer></script>
+    <script src="app.js?v=9" defer></script>
     <script>
         // Service worker делает интерфейс устанавливаемым и кэширует оболочку
         // для офлайн-запуска. Сами расчёты всё равно требуют бэкенд.
